@@ -391,6 +391,28 @@ public abstract class Dialog {
 
     }
 
+//    The full call chain now complete
+//
+//    VLC C engine detects an error
+//      ↓
+//    C calls displayErrorFromNative("Error", "File not found")   [JNI, background thread]
+//            ↓
+//            new ErrorMessage("Error", "File not found") created
+//      ↓
+//              sHandler.post(runnable)    [schedules onto main thread]
+//            ↓
+//    main thread runs: sCallbacks.onDisplay(dialog)
+//            ↓  sCallbacks = DialogDelegate companion object
+//  DialogDelegate.onDisplay(ErrorMessage)                       [DialogDelegates.kt:44]
+//            ↓
+//    dialogEvt.value = Cancel(dialog)
+//      ↓
+//    LiveEvent observer fires in VideoPlayerActivity
+//      ↓
+//              manager.dialogCanceled(dialog)
+//            ↓
+//            (dialog.context as? DialogFragment)?.dismiss()
+
     @SuppressWarnings("unused") /* Used from JNI */
     private static void displayErrorFromNative(String title, String text) {
         final ErrorMessage dialog = new ErrorMessage(title, text);
@@ -402,7 +424,6 @@ public abstract class Dialog {
             }
         });
     }
-
 
     @SuppressWarnings("unused") /* Used from JNI */
     private static Dialog displayLoginFromNative(long id, String title, String text,

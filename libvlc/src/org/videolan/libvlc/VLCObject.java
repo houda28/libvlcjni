@@ -149,7 +149,35 @@ abstract class VLCObject<T extends AbstractVLCEvent> implements IVLCObject<T> {
      */
     protected abstract void onReleaseNative();
 
-    /* JNI */
+
+
+    /* JNI
+    *
+    *  The full pipeline
+
+  libvlc C engine fires an event (e.g. "media started playing")
+          │
+          ▼
+  libvlc_event_attach() registered callback fires  ← libvlcjni-vlcobject.c:206
+          │
+          ▼
+  VLCJniObject_eventCallback()                     ← libvlcjni-vlcobject.c:161
+    - converts libvlc_event_t → java_event struct
+    - calls JNI CallVoidMethod()
+          │
+          │  JNI boundary (C → Java)
+          ▼
+  VLCObject.dispatchEventFromNative()              ← VLCObject.java:155
+    - calls onEventNative() → typed Event object
+    - posts to main thread Handler
+          │
+          ▼
+  listener.onEvent(event)
+          │
+          ▼
+  onMediaPlayerEvent()                             ← VideoPlayerActivity.kt:1577
+    *
+    * */
     @SuppressWarnings("unused") /* Used from JNI */
     private long mInstance = 0;
     private synchronized void dispatchEventFromNative(int eventType, long arg1, long arg2, float argf1, @Nullable String args1) {

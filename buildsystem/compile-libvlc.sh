@@ -753,6 +753,14 @@ avlc_checkfail "ndk-build libvlc failed"
 # Remove gdbserver to avoid conflict with libvlcjni.so debug options
 rm -f $VLC_OUT_PATH/libs/${ANDROID_ABI}/gdb*
 
+# In debug builds, replace stripped libs with unstripped ones from obj/
+# so that LLDB can resolve breakpoints without extra configuration
+if [ "$NDK_DEBUG" = "1" ]; then
+    echo "Debug build: copying unstripped libs from obj/ to libs/ for native debugging"
+    cp $LIBVLCJNI_SRC_DIR/libvlc/jni/obj/local/${ANDROID_ABI}/libvlc.so $LIBVLCJNI_SRC_DIR/libvlc/jni/libs/${ANDROID_ABI}/libvlc.so
+    cp $LIBVLCJNI_SRC_DIR/libvlc/jni/obj/local/${ANDROID_ABI}/libvlcjni.so $LIBVLCJNI_SRC_DIR/libvlc/jni/libs/${ANDROID_ABI}/libvlcjni.so
+fi
+
 } # avlc_build()
 
 if [ "$AVLC_SOURCED" != "1" ]; then

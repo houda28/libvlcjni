@@ -449,6 +449,13 @@ public class MediaPlayer extends VLCObject<MediaPlayer.Event> {
     // Video tools
     private VideoHelper mVideoHelper = null;
 
+
+    //    mWindow is an AWindow (Android Window) — it manages the Android Surface that VLC renders video frames onto. Think of it as the bridge
+    //    between VLC's native video output and Android's display system.
+    //    VLC C engine  →  AWindow (mWindow)  →  SurfaceView / TextureView  →  Screen
+    //    In short: mWindow with its SurfaceCallback ensures VLC never renders to a surface that doesn't exist,
+    //    and never misses a play() call just because the surface wasn't ready yet.
+
     private final AWindow mWindow = new AWindow(new AWindow.SurfaceCallback() {
         @Override
         public void onSurfacesCreated(AWindow vout) {
@@ -751,6 +758,62 @@ public class MediaPlayer extends VLCObject<MediaPlayer.Event> {
     /**
      * Play the media
      *
+     *  Full round-trip call stack
+     *
+     *   JAVA THREAD                          VLC INTERNAL THREAD
+     *   ═══════════════════════════════════════════════════════════════
+     *
+     *   ① mediaPlayer.play()
+     *         │
+     *         ▼
+     *   ② nativePlay()   [Java native call]
+     *         │
+     *         │  JNI: Java → C
+     *         ▼
+     *   ③ Java_..._nativePlay(env, thiz)  the Java object itself (this) is automatically passed by the JNI mechanism
+     *         │
+     *         ▼
+     *   ④ libvlc_media_player_play(p_obj->u.p_mp)
+     *         │
+     *         │  returns immediately — VLC starts playing
+     *         │  on its own internal thread asynchronously
+     *         ▼
+     *   ⑤ [Java thread returns, play() call is done]
+     *
+     *
+     *                                   ⑥ VLC engine starts playing
+     *                                         │
+     *                                         ▼
+     *                                   ⑦ fires libvlc_MediaPlayerPlaying event
+     *                                         │
+     *                                         ▼
+     *                                   ⑧ VLCJniObject_eventCallback(ev, p_obj)
+     *                                         │
+     *                                         │  jni_get_env(THREAD_NAME)
+     *                                         │  ← attaches VLC thread to JVM
+     *                                         │
+     *                                         ▼
+     *                                   ⑨ CallVoidMethod(weak, dispatchEventFromNativeID,
+     *                                                    Playing, 0, 0, 0, null)
+     *                                         │
+     *                                         │  JNI: C → Java (on VLC's thread)
+     *                                         ▼
+     *                                   ⑩ dispatchEventFromNative(Playing, ...)
+     *                                         │
+     *                                         ▼
+     *                                   ⑪ onEventNative() → MediaPlayer.Event(Playing)
+     *                                         │
+     *                                         │  mHandler.post()  ← switch to main thread
+     *                                         ▼
+     *   MAIN THREAD ══════════════════════════════════════════════════
+     *
+     *                                   ⑫ listener.onEvent(event)
+     *                                         │
+     *                                         ▼
+     *                                   ⑬ onMediaPlayerEvent(event.type == Playing)
+     *                                         │
+     *                                         ▼
+     *                                   ⑭ onPlaying()   ← VideoPlayerActivity.kt:1721
      */
     public void play() {
         synchronized (this) {
